@@ -1,0 +1,52 @@
+name: Pages
+
+# Jeder Push auf main baut die Seite und veröffentlicht sie auf GitHub Pages unter
+# https://robert-kummer.de/ (eigene Domain, eingetragen unter Settings → Pages).
+# Gebaut wird mit build.py --pages, siehe README.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: https://robert-kummer.de/
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+
+      - name: Seite bauen
+        # --pages lässt die .htaccess weg (kein Apache) und schreibt eine CNAME
+        run: |
+          python3 build.py --pages --out _site
+          test -f _site/index.html && test -f _site/404.html
+          test "$(cat _site/CNAME)" = "robert-kummer.de"
+          test ! -e _site/.htaccess
+          test -f _site/.well-known/security.txt
+          if grep -q 'noindex' _site/index.html; then echo "::error::Produktion darf kein noindex haben"; exit 1; fi
+
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+          # sonst fehlt /.well-known/ (security.txt, webmcp); .htaccess gibt es mit --pages nicht
+          include-hidden-files: true
+
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
