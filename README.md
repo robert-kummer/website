@@ -13,8 +13,8 @@ src/assets/                    CSS, JavaScript, Schriften (Geist, selbst gehoste
 src/static/                    Dateien für das Wurzelverzeichnis: Favicons, vCard, .htaccess
 build.py                       Baut alles nach dist/ (nur Python-Standardbibliothek)
 tools/og-image.*               Vorlage und Skript für das Share-Bild (og:image)
-.github/workflows/preview.yml  Vorschau auf GitHub Pages bei jedem Push auf main
-.github/workflows/deploy.yml   Deployment zu Mittwald bei jedem Release
+.github/workflows/pages.yml    Live-Seite auf GitHub Pages (robert-kummer.de) bei jedem Push auf main
+.github/workflows/deploy.yml   zusätzlich: Deployment zu Mittwald bei jedem Release
 ```
 
 Kontaktdaten, Preise und FAQ stehen nur in `src/data/site.json`. Seite, Markdown, JSON-LD, `llms.txt` und die WebMCP-Werkzeuge lesen alle daraus.
@@ -26,6 +26,8 @@ Python 3.9 oder neuer, keine weiteren Abhängigkeiten.
 ```bash
 python3 build.py              # baut nach dist/
 python3 build.py --serve      # baut und zeigt die Seite unter http://localhost:8000
+python3 build.py --pages      # wie auf GitHub Pages: ohne .htaccess, mit CNAME
+python3 build.py --preview    # noindex, robots.txt sperrt alles (z. B. für eine Testumgebung)
 ```
 
 Neue Seite: eine Markdown-Datei mit Front Matter (`title`, `nav_title`, `description`, `path`, `llms_section`, `priority`) in `src/pages/` legen. Sie landet automatisch in Sitemap, `llms.txt`, `llms-full.txt` und im WebMCP-Werkzeug `get_page_markdown`.
@@ -40,26 +42,32 @@ Das Standardbild entsteht aus `tools/og-image.html`. Nach Änderungen an Text od
 
 - **Barrierefreiheit nach WCAG 2.2 AAA, soweit technisch prüfbar:** Kontrast mindestens 7:1, Klickflächen ab 44 px, sichtbarer Fokus, Skip-Link, Landmarks, `prefers-reduced-motion`, `prefers-contrast`, `forced-colors`, Abkürzungen mit Erklärung, englische Begriffe mit `lang="en"`.
 - **Maschinenlesbar:** Microformats (`h-card` im Fuß jeder Seite, `h-product` für das Angebot), JSON-LD (Person, ProfessionalService, Service mit Preisen, FAQPage), vCard, `rel="me"`.
-- **Für Sprachmodelle:** jede Seite auch als Markdown (`/index.md`, `/now/index.md` …, verlinkt per `<link rel="alternate" type="text/markdown">`), `Accept: text/markdown` liefert auf dem Server direkt Markdown, dazu `/llms.txt` und `/llms-full.txt`.
+- **Für Sprachmodelle:** jede Seite auch als Markdown (`/index.md`, `/now/index.md` …, verlinkt per `<link rel="alternate" type="text/markdown">`), `Accept: text/markdown` liefert auf Apache (Mittwald) direkt Markdown, dazu `/llms.txt` und `/llms-full.txt`.
 - **WebMCP:** Die Seite bietet Browser-Agenten die Werkzeuge `get_contact`, `get_workshop_offer`, `calculate_workshop_price` und `get_page_markdown` an, imperativ über `document.modelContext` und deklarativ über das Preisformular. Übersicht unter `/.well-known/webmcp`.
-- **Sicherheit:** strenge Content Security Policy ohne Inline-Skripte, Trusted Types, Subresource Integrity, HSTS, COOP/COEP/CORP, Permissions-Policy, `/.well-known/security.txt`. Keine Cookies, kein Tracking, keine Anfragen an Dritte.
+- **Sicherheit:** strenge Content Security Policy ohne Inline-Skripte, Trusted Types, Subresource Integrity, `/.well-known/security.txt`. Keine Cookies, kein Tracking, keine Anfragen an Dritte. Auf Apache (Mittwald) kommen per `.htaccess` HSTS, COOP/COEP/CORP, Permissions-Policy und `frame-ancestors` dazu; GitHub Pages erlaubt keine eigenen Header, dort greift nur die CSP per `<meta>`.
 - **Tempo:** Lighthouse 100 als Ziel, Schriften lokal mit `font-display: swap` und angepasster Ersatzschrift, Bilder als AVIF mit `srcset` und Lazy Loading, CSS und JS mit Hash im Dateinamen und ein Jahr Cache, Speculation Rules für sofortige Seitenwechsel, View Transitions.
 
 ### WebMCP aktivieren
 
 WebMCP läuft in Chrome derzeit hinter einem Flag oder über einen Origin Trial. Für den Trial unter https://developer.chrome.com/origintrials ein Token für `https://robert-kummer.de` holen und in `src/data/site.json` bei `site.webmcpOriginTrial` eintragen. Der Build setzt dann das passende `<meta http-equiv="origin-trial">`.
 
-## Vorschau
+## Hosting
 
-Jeder Push auf `main` aktualisiert die Vorschau unter **https://robert-kummer.github.io/website/**. Der Workflow baut mit `--preview`: alle Seiten bekommen `noindex`, die `robots.txt` sperrt alles, die `.htaccess` entfällt.
+Die Live-Seite liegt auf **GitHub Pages** unter **https://robert-kummer.de/**. Jeder Push auf `main` baut mit `build.py --pages` und veröffentlicht sofort. Es gibt keine separate Vorschau mehr: vor dem Push lokal mit `python3 build.py --serve` prüfen.
 
-Alle Links zwischen den Seiten sind relativ (`../now/`, `index.md`). Deshalb funktioniert dieselbe Ausgabe unter `/website/`, lokal und live, ohne dass ein Basispfad in den Links steht. Nur die 404-Seite verlinkt absolut, weil sie unter beliebigen Adressen erscheint. Absolute Adressen (canonical, JSON-LD, Markdown, `llms.txt`, Sitemap) zeigen immer auf https://robert-kummer.de/.
+Einmalig einzurichten:
 
-## Deployment
+1. **Domain verifizieren:** GitHub → (Profil-)Settings → Pages → *Add a domain* → `robert-kummer.de`, den angezeigten TXT-Eintrag `_github-pages-challenge-robert-kummer` beim DNS-Anbieter setzen. Schützt vor Domain-Übernahme.
+2. **DNS:** `A`-Einträge für `robert-kummer.de` auf `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153`, `AAAA` auf `2606:50c0:8000::153` bis `2606:50c0:8003::153`, `www` als `CNAME` auf `robert-kummer.github.io`. Alte A/AAAA-Einträge entfernen, MX/SPF/DKIM/DMARC für die Mail unverändert lassen.
+3. **Repo → Settings → Pages:** Source *GitHub Actions*, Custom domain `robert-kummer.de`, nach erfolgreichem DNS-Check *Enforce HTTPS* anhaken. `www` leitet GitHub dann selbst auf die Apex-Domain um.
 
-Gearbeitet wird nur auf `main`. Live geht die Seite erst mit einem **Release**:
+Alle Links zwischen den Seiten sind relativ (`../now/`, `index.md`). Deshalb funktioniert dieselbe Ausgabe unter einem Unterpfad (`--base-path`), lokal und live, ohne dass ein Basispfad in den Links steht. Nur die 404-Seite verlinkt absolut, weil sie unter beliebigen Adressen erscheint. Absolute Adressen (canonical, JSON-LD, Markdown, `llms.txt`, Sitemap) zeigen immer auf https://robert-kummer.de/.
 
-1. Änderungen auf `main` pushen und in der Vorschau prüfen.
+## Deployment zu Mittwald (Release)
+
+Zusätzlich zu GitHub Pages lädt jeder **Release** die Seite per SFTP zu Mittwald hoch. Ausgeliefert wird robert-kummer.de von dort nur, solange die Domain per DNS auf Mittwald zeigt:
+
+1. Änderungen auf `main` pushen.
 2. Auf GitHub einen Release anlegen (Releases → Draft a new release, Tag z. B. `v1.0.0`) und veröffentlichen.
 3. GitHub Actions baut die Seite aus diesem Tag und lädt `dist/` per SFTP zu Mittwald hoch.
 

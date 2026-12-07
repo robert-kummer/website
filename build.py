@@ -2,6 +2,7 @@
 """Baut die Website aus src/ nach dist/. Nur Python-Standardbibliothek.
 
     python3 build.py                          # Produktion (robert-kummer.de)
+    python3 build.py --pages                  # Produktion für GitHub Pages (ohne .htaccess, mit CNAME)
     python3 build.py --preview --base-path /website/
     python3 build.py --serve                  # bauen und lokal unter http://localhost:8000 zeigen
 """
@@ -539,7 +540,7 @@ def build(args: argparse.Namespace) -> Path:
         if file.is_dir() or file.name == ".DS_Store":
             continue
         target = out / file.relative_to(SRC / "static")
-        if args.preview and file.name == ".htaccess":
+        if (args.preview or args.pages) and file.name == ".htaccess":
             continue  # GitHub Pages kennt kein Apache
         raw = file.read_bytes()
         if file.suffix in ("", ".txt", ".htaccess") or file.name == ".htaccess":
@@ -586,6 +587,9 @@ def build(args: argparse.Namespace) -> Path:
     else:
         robots_txt = f"User-agent: *\nAllow: /\n\nSitemap: {site_url}sitemap.xml\n"
     write(out / "robots.txt", robots_txt)
+    if args.pages:
+        # Eigene Domain für GitHub Pages; bei Deployments per Actions zählt die Einstellung im Repo, die Datei schadet nicht
+        write(out / "CNAME", urllib.parse.urlsplit(site_url).hostname + "\n")
 
     write(out / ".well-known" / "security.txt",
           f"Contact: mailto:{person['email']}\n"
@@ -637,6 +641,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Baut die Website nach dist/.")
     parser.add_argument("--base-path", default="/", help="Pfad, unter dem die Seite liegt, z. B. /website/")
     parser.add_argument("--preview", action="store_true", help="Vorschau: noindex und robots.txt sperrt alles")
+    parser.add_argument("--pages", action="store_true", help="für GitHub Pages: ohne .htaccess, mit CNAME")
     parser.add_argument("--out", default="dist", help="Ausgabeordner")
     parser.add_argument("--serve", nargs="?", const=8000, type=int, metavar="PORT", help="nach dem Bauen lokal ausliefern")
     args = parser.parse_args()
